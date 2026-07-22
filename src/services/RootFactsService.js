@@ -4,15 +4,33 @@ import { logError } from '../utils/common';
 
 const GENERATION_CONFIG = {
   max_new_tokens: 64,
-  temperature: 0.35,
-  top_p: 0.7,
+  temperature: 0.2,
+  top_p: 0.85,
   do_sample: true,
 };
 
 function buildPrompt(vegetableName, tone) {
-  const toneLabel = tone || TONE_CONFIG.defaultTone;
+  const toneContext = {
+    normal: 'Use a neutral and informative tone.',
+    funny: 'Use a lighthearted and fun tone.',
+    professional: 'Use a formal and educational tone.',
+    casual: 'Use a relaxed and conversational tone.',
+  };
 
-  return `Describe vegetable ${vegetableName} in ${toneLabel} way with one sentences. Focus on its health benefits or unique characteristics.`;
+  const toneInstruction = toneContext[tone] || toneContext.normal;
+
+  return `Context: The detected vegetable is "${vegetableName}".
+
+Task: Generate one short fact about ${vegetableName} only.
+
+Rules:
+- Only provide information related to ${vegetableName}
+- Do not mention any other vegetable
+- Start directly with the fact
+- Keep it to one sentence
+- ${toneInstruction}
+
+Fact:`;
 }
 
 function normalizeFact(text, vegetableName) {
@@ -45,7 +63,7 @@ export class RootFactsService {
     this.generating = false;
     this.tone = TONE_CONFIG.defaultTone;
     this.backend = null;
-    this.lastLabel = null;
+    this.lastGenerationId = null;
   }
 
   async loadModel() {
@@ -72,7 +90,8 @@ export class RootFactsService {
     if (!trimmed) return null;
 
     this.generating = true;
-    this.lastLabel = trimmed;
+    const generationId = Date.now();
+    this.lastGenerationId = generationId;
 
     try {
       const prompt = buildPrompt(trimmed, this.tone);
@@ -80,7 +99,7 @@ export class RootFactsService {
       const result = await this.pipe(prompt, GENERATION_CONFIG);
       const output = result[0]?.generated_text || null;
 
-      if (this.lastLabel !== trimmed) return null;
+      if (this.lastGenerationId !== generationId) return null;
 
       return normalizeFact(output, trimmed);
     } catch (err) {
